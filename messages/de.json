@@ -1,5 +1,10 @@
 {
   "registration": {
+    "loginBounce": {
+      "title": "Kein Konto gefunden",
+      "message": "Wir konnten kein Konto mit dieser E-Mail-Adresse finden. Bitte registrieren Sie sich zuerst – danach können Sie sich jederzeit anmelden.",
+      "messageWithEmail": "Wir konnten kein Konto mit der E-Mail-Adresse {email} finden. Bitte registrieren Sie sich zuerst – danach können Sie sich jederzeit mit dieser E-Mail-Adresse anmelden."
+    },
     "page": {
       "title": "Eltern-Registrierung",
       "subtitle": "Finden Sie Ihre Schule und registrieren Sie sich für eine bevorstehende Veranstaltung",
