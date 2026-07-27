@@ -12,6 +12,7 @@ import EmailCheckStep from '@/components/registration/EmailCheckStep';
 import RegistrationStepper from '@/components/registration/RegistrationStepper';
 import VideoPlayer from '@/components/registration/VideoPlayer';
 import RegisterCTACard from '@/components/registration/RegisterCTACard';
+import LoginBounceNotice from '@/components/registration/LoginBounceNotice';
 import LoadingSpinner from '@/components/shared/LoadingSpinner';
 import LanguageSelector from '@/components/shared/LanguageSelector';
 import { EventClassDetails } from '@/lib/types/airtable';
@@ -50,6 +51,7 @@ function RegistrationPageContent() {
   const urlEventId = searchParams.get('event') || '';
   const urlClassId = searchParams.get('class') || '';
   const initialEmail = searchParams.get('email') || '';
+  const isLoginBounce = searchParams.get('from') === 'login';
 
   // Discovery flow state
   const [isDiscoveryMode, setIsDiscoveryMode] = useState(false);
@@ -456,6 +458,8 @@ function RegistrationPageContent() {
           <div className="flex justify-end mb-4">
             <LanguageSelector />
           </div>
+
+          {isLoginBounce && <LoginBounceNotice email={initialEmail} />}
 
           {/* Hero Section */}
           <div className="flex items-start justify-between mb-8 md:mb-12">

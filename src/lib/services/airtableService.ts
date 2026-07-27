@@ -1,6 +1,7 @@
 import Airtable, { FieldSet, Table } from 'airtable';
 import { ENGINEER_IDS, getEngineerIdForTrack } from '@/lib/config/engineers';
 import { localeCompareSafe } from '@/lib/utils/localeCompareSafe';
+import { matchesGermanSearch } from '@/lib/utils/germanSearch';
 import {
   ParentJourney,
   AirtableRecord,
@@ -2916,11 +2917,11 @@ class AirtableService {
         cutoffDate.setMonth(cutoffDate.getMonth() - 6);
         const cutoff = cutoffDate.toISOString().split('T')[0];
 
+        // Match in JS (not via Airtable SEARCH) so that transliterated
+        // spellings still match: "Schloss" must find "Schloß", "Hoefen"
+        // must find "Höfen" (see germanSearch.ts).
         const events = await this.eventsTable!.select({
-          filterByFormula: `AND(
-            IS_AFTER({${EVENTS_FIELD_IDS.event_date}}, '${cutoff}'),
-            SEARCH(LOWER('${searchQuery.toLowerCase()}'), LOWER({${EVENTS_FIELD_IDS.school_name}}))
-          )`,
+          filterByFormula: `IS_AFTER({${EVENTS_FIELD_IDS.event_date}}, '${cutoff}')`,
           returnFieldsByFieldId: true,
         }).all();
 
@@ -2930,7 +2931,7 @@ class AirtableService {
           const eventFields = event.fields as Record<string, any>;
           const schoolName = eventFields[EVENTS_FIELD_IDS.school_name];
 
-          if (schoolName) {
+          if (schoolName && matchesGermanSearch(schoolName, searchQuery)) {
             schoolMap.set(schoolName, (schoolMap.get(schoolName) || 0) + 1);
           }
         });
@@ -2960,10 +2961,9 @@ class AirtableService {
           filterByFormula: `IS_AFTER({booking_date}, '${cutoff}')`,
         });
 
-        // Filter by search query (case-insensitive)
+        // Filter by search query (case-insensitive, ß/umlaut-tolerant)
         const matchingRecords = allRecords.filter(r =>
-          r.school_name &&
-          r.school_name.toLowerCase().includes(searchQuery.toLowerCase())
+          matchesGermanSearch(r.school_name, searchQuery)
         );
 
         // Group by school and count unique events

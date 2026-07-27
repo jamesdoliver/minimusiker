@@ -148,7 +148,7 @@ export default function ParentLoginPage() {
         }, 1500);
       } else {
         if (response.status === 404 && data.data?.shouldRegister) {
-          const registrationUrl = `/register?email=${encodeURIComponent(data.data.email || email.trim().toLowerCase())}`;
+          const registrationUrl = `/register?email=${encodeURIComponent(data.data.email || email.trim().toLowerCase())}&from=login`;
           router.push(registrationUrl);
           return;
         }
