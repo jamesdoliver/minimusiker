@@ -8,6 +8,12 @@
  * Expected format: cls_{school_slug}_{date}_{class_slug}_{hash}
  * Example: cls_calder_high_20251120_3rdgrade_a1b2c3
  *
+ * Must accept every format the system itself mints, or parents in those
+ * classes get "Validation failed" at registration submit:
+ * - generateClassId(): cls_<slugs>_<6-hex hash> (date segment usually present)
+ * - teacherService.createClass() collision handling appends _<4 base36 chars>
+ * - createClass() fallback when school info is missing: `${eventId}_class_${Date.now()}`
+ *
  * @param classId - The class_id to validate
  * @returns True if valid, false otherwise
  */
@@ -16,9 +22,9 @@ export function isValidClassId(classId: string): boolean {
     return false;
   }
 
-  // Pattern: cls_ + school_slug + _ + 8-digit date + _ + class_slug (may include underscores) + _ + 6-char hash
-  const pattern = /^cls_[a-z0-9_]+_\d{8}_[a-z0-9_]+_[a-f0-9]{6}$/;
-  return pattern.test(classId);
+  const canonical = /^cls_[a-z0-9_]+_[a-f0-9]{6}(_[a-z0-9]{4})?$/;
+  const timestampFallback = /^[a-zA-Z0-9_-]+_class_\d+$/;
+  return canonical.test(classId) || timestampFallback.test(classId);
 }
 
 /**
