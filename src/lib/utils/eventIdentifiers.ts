@@ -164,6 +164,31 @@ export function generateClassId(
 }
 
 /**
+ * Append a random 4-char base36 suffix to a class ID that collided with an
+ * existing record. generateClassId is deterministic over (school, date,
+ * className), so two same-named classes on one event produce the same ID —
+ * the suffix forces uniqueness (see teacherService.createClass).
+ *
+ * Any format change here must keep isValidClassId passing — the round-trip
+ * test in validators.test.ts enforces this.
+ */
+export function appendClassIdCollisionSuffix(classId: string): string {
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `${classId}_${suffix}`;
+}
+
+/**
+ * Fallback class ID for when school name or booking date are unavailable
+ * and generateClassId can't be used (see teacherService.createClass).
+ *
+ * Any format change here must keep isValidClassId passing — the round-trip
+ * test in validators.test.ts enforces this.
+ */
+export function generateFallbackClassId(eventId: string): string {
+  return `${eventId}_class_${Date.now()}`;
+}
+
+/**
  * Generate R2 storage path for a class-specific event recording
  * LEGACY: Use generateRecordingPathByClassId for new implementations
  *

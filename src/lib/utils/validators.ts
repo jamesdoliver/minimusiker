@@ -4,27 +4,29 @@
  */
 
 /**
- * Validates if a string is a valid class_id
- * Expected format: cls_{school_slug}_{date}_{class_slug}_{hash}
- * Example: cls_calder_high_20251120_3rdgrade_a1b2c3
+ * Shared guard for identifier values that get interpolated into Airtable
+ * filterByFormula strings. Deliberately encodes NO format knowledge: real
+ * validation is the existence lookup that follows every call site (e.g.
+ * getEventAndClassDetails in parent-register). Encoding the minted format
+ * here is what caused the 2026-07 "Validation failed" incident — the
+ * validator drifted from what createClass actually mints and silently
+ * blocked registration for 26 classes.
  *
- * Must accept every format the system itself mints, or parents in those
- * classes get "Validation failed" at registration submit:
- * - generateClassId(): cls_<slugs>_<6-hex hash> (date segment usually present)
- * - teacherService.createClass() collision handling appends _<4 base36 chars>
- * - createClass() fallback when school info is missing: `${eventId}_class_${Date.now()}`
+ * The round-trip test in validators.test.ts asserts every minting path's
+ * output passes this guard.
+ */
+const SAFE_ID_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
+
+/**
+ * Validates that a class_id is safe to use in queries.
+ * Existence (does this class actually exist on this event?) is checked by
+ * the Airtable lookup at the call site, not here.
  *
  * @param classId - The class_id to validate
  * @returns True if valid, false otherwise
  */
 export function isValidClassId(classId: string): boolean {
-  if (!classId || typeof classId !== 'string') {
-    return false;
-  }
-
-  const canonical = /^cls_[a-z0-9_]+_[a-f0-9]{6}(_[a-z0-9]{4})?$/;
-  const timestampFallback = /^[a-zA-Z0-9_-]+_class_\d+$/;
-  return canonical.test(classId) || timestampFallback.test(classId);
+  return typeof classId === 'string' && SAFE_ID_PATTERN.test(classId);
 }
 
 /**
@@ -36,15 +38,10 @@ export function isValidClassId(classId: string): boolean {
  * @returns True if valid, false otherwise
  */
 export function isValidEventId(eventId: string): boolean {
-  if (!eventId || typeof eventId !== 'string') {
-    return false;
-  }
-
-  // Pattern: evt_ + alphanumeric/underscore + 6-char hash (with optional date)
-  const pattern = /^evt_[a-z0-9_]+_[a-f0-9]{6}$/;
-  const patternWithDate = /^evt_[a-z0-9_]+_\d{8}_[a-f0-9]{6}$/;
-
-  return pattern.test(eventId) || patternWithDate.test(eventId);
+  // Same charset/length guard as isValidClassId: legacy events are keyed by
+  // numeric booking ids ("1772") or SimplyBook ids ("M-65519a"), so format
+  // checks beyond query-safety would wrongly reject real events.
+  return typeof eventId === 'string' && SAFE_ID_PATTERN.test(eventId);
 }
 
 /**
