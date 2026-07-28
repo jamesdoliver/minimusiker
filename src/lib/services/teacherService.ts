@@ -1,6 +1,10 @@
 import Airtable from 'airtable';
 import crypto from 'crypto';
-import { generateClassId } from '@/lib/utils/eventIdentifiers';
+import {
+  generateClassId,
+  appendClassIdCollisionSuffix,
+  generateFallbackClassId,
+} from '@/lib/utils/eventIdentifiers';
 import { dedupeClassViews } from '@/lib/utils/eventAggregation';
 import { assertReadyEligible } from '@/lib/utils/audioFileInvariants';
 import { isSchulsongOnlyEvent } from '@/lib/utils/eventTier';
@@ -1684,7 +1688,7 @@ class TeacherService {
         classId = generateClassId(schoolName, bookingDate, data.className);
       } else {
         // Fallback for cases where school info isn't available
-        classId = `${data.eventId}_class_${Date.now()}`;
+        classId = generateFallbackClassId(data.eventId);
         console.warn('createClass: Missing schoolName or bookingDate, using fallback class_id format');
       }
 
@@ -1698,8 +1702,7 @@ class TeacherService {
         })
         .firstPage();
       if (collisions.length > 0) {
-        const suffix = Math.random().toString(36).slice(2, 6);
-        classId = `${classId}_${suffix}`;
+        classId = appendClassIdCollisionSuffix(classId);
         console.warn(`createClass: class_id collision detected, suffixing to ${classId}`);
       }
 
