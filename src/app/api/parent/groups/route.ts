@@ -28,8 +28,20 @@ export async function GET(request: NextRequest) {
 
     const teacherService = getTeacherService();
 
-    // Get groups that contain this class
+    // Only serve groups for a class that belongs to an event this session owns —
+    // previously any valid parent session could read any event's group metadata.
     const groups = await teacherService.getGroupsForClass(classId, { excludeHidden: true });
+    const authorizedForGroup = groups.every(group =>
+      session.children?.some(
+        child => child.eventId === group.eventId || child.bookingId === group.eventId
+      )
+    );
+    if (!authorizedForGroup) {
+      return NextResponse.json(
+        { error: 'You do not have access to this class' },
+        { status: 403 }
+      );
+    }
 
     // Return groups with their audio status
     const groupsWithDetails = groups.map((group) => ({

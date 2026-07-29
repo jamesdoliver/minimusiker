@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
 import { getAirtableService } from '@/lib/services/airtableService';
 import { ApiResponse, ParentSession } from '@/lib/types';
+import { isValidClassId } from '@/lib/utils/validators';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,6 +84,27 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
 
     if (classId) {
+      // The class must belong to this registration's own event. Without this a
+      // parent could re-link their child to another school's class and then read
+      // that school's recordings through the audio endpoint.
+      if (!isValidClassId(classId)) {
+        return NextResponse.json<ApiResponse>(
+          { success: false, error: 'Invalid classId' },
+          { status: 400 }
+        );
+      }
+      const event = await airtableService.getEventByEventId(registration.eventId);
+      if (event && !(await airtableService.classIdBelongsToEvent(classId, event))) {
+        console.warn('[registrations] rejected classId outside the registration event', {
+          registrationId: id,
+          eventId: registration.eventId,
+          classId,
+        });
+        return NextResponse.json<ApiResponse>(
+          { success: false, error: 'That class does not belong to this event' },
+          { status: 403 }
+        );
+      }
       updates.classId = classId;
     }
 
