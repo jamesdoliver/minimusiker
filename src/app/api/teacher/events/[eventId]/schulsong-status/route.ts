@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyTeacherSession } from '@/lib/auth/verifyTeacherSession';
+import { requireTeacherEvent } from '@/lib/auth/requireTeacherEvent';
 import { getTeacherService } from '@/lib/services/teacherService';
 import { getR2Service } from '@/lib/services/r2Service';
 
@@ -20,15 +21,14 @@ export async function GET(
   { params }: { params: { eventId: string } }
 ) {
   try {
-    // Verify teacher session
     const session = verifyTeacherSession(request);
-
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
     const eventId = decodeURIComponent(params.eventId);
     const teacherService = getTeacherService();
+
+    const auth = await requireTeacherEvent(session, eventId, (email, id) =>
+      teacherService.teacherHasEventAccess(email, id)
+    );
+    if (!auth.ok) return auth.response;
 
     // Get schulsong status
     const status = await teacherService.getSchulsongStatusForTeacher(eventId);
