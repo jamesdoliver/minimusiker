@@ -6,6 +6,7 @@ import { getAirtableService } from '@/lib/services/airtableService';
 import { getTeacherService } from '@/lib/services/teacherService';
 import { getR2Service } from '@/lib/services/r2Service';
 import { parseOverrides, getThreshold } from '@/lib/utils/eventThresholds';
+import { isValidClassId } from '@/lib/utils/validators';
 import type { Song, AudioFile } from '@/lib/types/teacher';
 
 export const dynamic = 'force-dynamic';
@@ -85,6 +86,26 @@ export async function GET(request: NextRequest) {
 
     // 1. Check release timing (purely time-based, with per-event overrides)
     const event = await airtableService.getEventByEventId(eventId);
+
+    // Bind the client-supplied classId to the event the session is authorized for.
+    // The event check above is not sufficient on its own: audio file records store
+    // ABSOLUTE R2 keys, so passing another school's classId here previously yielded
+    // signed preview and download URLs for that school's recordings.
+    if (!isValidClassId(classId)) {
+      return NextResponse.json({ error: 'Invalid classId' }, { status: 400 });
+    }
+    if (event && !(await airtableService.classIdBelongsToEvent(classId, event))) {
+      console.warn('[audio-access] classId does not belong to event', {
+        parentId: session.parentId,
+        eventId,
+        classId,
+        eventRecordId: event.id,
+      });
+      return NextResponse.json(
+        { error: 'You do not have access to this class' },
+        { status: 403 }
+      );
+    }
     const eventDate = event?.event_date ? new Date(event.event_date) : null;
     const overrides = parseOverrides(event?.timeline_overrides);
     const previewDays = getThreshold('preview_available_days', overrides);
@@ -119,8 +140,14 @@ export async function GET(request: NextRequest) {
     const audioFreeForAll = resolveAudioFreeForAll(event);
     const hasMinicard = audioFreeForAll || await hasMinicardForEvent(session.parentId, eventId);
 
-    // 3. Build class preview info (always included when audio exists)
-    const classPreview = await buildClassPreview(r2, teacherService, eventId, classId);
+    // 3. Build class preview info (always included when audio exists).
+    // Deliberately stays OUTSIDE the download gate: pre-release parents and
+    // non-buyers rely on it for the "Aufnahme kommt bald" panel and the Minicard
+    // upsell. It is safe here because classId was bound to the event above —
+    // except when the event could not be resolved, where it cannot be bound.
+    const classPreview = event
+      ? await buildClassPreview(r2, teacherService, eventId, classId)
+      : { hasAudio: false };
 
     // 4. Build response based on access level
     const response: Record<string, unknown> = {

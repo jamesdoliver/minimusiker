@@ -2,6 +2,7 @@ import Airtable, { FieldSet, Table } from 'airtable';
 import { ENGINEER_IDS, getEngineerIdForTrack } from '@/lib/config/engineers';
 import { localeCompareSafe } from '@/lib/utils/localeCompareSafe';
 import { matchesGermanSearch } from '@/lib/utils/germanSearch';
+import { classBelongsToEvent } from '@/lib/utils/classEventBinding';
 import {
   ParentJourney,
   AirtableRecord,
@@ -4844,6 +4845,39 @@ class AirtableService {
   /**
    * Get a school booking by its Airtable record ID
    */
+  /**
+   * Does a client-supplied class_id belong to the given event?
+   *
+   * Authorization helper for parent-facing routes that accept a classId from the
+   * query string. Audio file records store ABSOLUTE R2 keys, so scoping paths by
+   * event is not enough — the class itself has to be bound to the event.
+   *
+   * Costs one Airtable request in the normal case; the SchoolBookings lookup only
+   * happens for legacy classes that carry no event link. Throws on lookup failure
+   * so callers surface a 5xx rather than reporting a false authorization denial.
+   */
+  async classIdBelongsToEvent(classId: string, event: Event): Promise<boolean> {
+    this.ensureNormalizedTablesInitialized();
+
+    const records = await this.classesTable!.select({
+      filterByFormula: `{${CLASSES_FIELD_IDS.class_id}} = '${classId.replace(/'/g, "\\'")}'`,
+      returnFieldsByFieldId: true,
+    }).all();
+
+    const classRecords = records.map(record => ({
+      eventRecordIds: (record.fields[CLASSES_FIELD_IDS.event_id] as string[]) || [],
+      legacyBookingId: record.fields[CLASSES_FIELD_IDS.legacy_booking_id] as string | undefined,
+    }));
+
+    let simplybookId: string | undefined;
+    if (classRecords.some(c => c.eventRecordIds.length === 0) && event.simplybook_booking?.[0]) {
+      const booking = await this.getSchoolBookingById(event.simplybook_booking[0]);
+      simplybookId = booking?.simplybookId;
+    }
+
+    return classBelongsToEvent(classRecords, event, simplybookId);
+  }
+
   async getSchoolBookingById(bookingId: string): Promise<SchoolBooking | null> {
     try {
       // Use select with RECORD_ID() filter to get field IDs in response

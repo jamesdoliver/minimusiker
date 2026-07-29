@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyTeacherSession } from '@/lib/auth/verifyTeacherSession';
+import { requireTeacherEvent } from '@/lib/auth/requireTeacherEvent';
 import { getTeacherService } from '@/lib/services/teacherService';
 import { getAirtableService } from '@/lib/services/airtableService';
 import { triggerSchulsongTeacherActionNotification, triggerSchulsongTeacherRejectedNotification } from '@/lib/services/notificationService';
@@ -29,18 +30,18 @@ export async function POST(
   { params }: { params: { eventId: string } }
 ) {
   try {
-    // Verify teacher session
     const session = verifyTeacherSession(request);
-
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
     const eventId = decodeURIComponent(params.eventId);
+    const teacherService = getTeacherService();
+
+    // Rejection retracts an already-released Schulsong, so prove ownership first.
+    const auth = await requireTeacherEvent(session, eventId, (email, id) =>
+      teacherService.teacherHasEventAccess(email, id)
+    );
+    if (!auth.ok) return auth.response;
+
     const body = await request.json().catch(() => ({}));
     const notes = body.notes as string | undefined;
-
-    const teacherService = getTeacherService();
 
     // Reject the schulsong (critical operation)
     const result = await teacherService.rejectSchulsongAsTeacher(eventId, notes);
@@ -92,7 +93,7 @@ export async function POST(
           eventRecordId: event.id,
           activityType: 'schulsong_rejected',
           description: 'Schulsong rejected by teacher',
-          actorEmail: session.email,
+          actorEmail: auth.email,
           actorType: 'teacher',
           metadata: {
             engineerNotification: engineerResult.sent ? 'sent' : `failed: ${engineerResult.error}`,
